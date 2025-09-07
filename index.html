@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>かくれんぼ・ビジョントレーニング（ゴキブリ）</title>
+  <meta name="description" content="ゴキブリが動き回って家具の下に隠れる。どこに隠れたか当てることで眼球運動（追視・サッケード）を楽しく鍛える、シンプルなWebアプリ。" />
+  <style>
+    :root{
+      --bg: #f6f7fb;         /* アップル/Google風の明るい背景 */
+      --ink: #101828;        /* 落ち着いた本文色 */
+      --muted:#667085;       /* 説明テキスト */
+      --brand:#4f46e5;       /* 控えめなアクセント（Indigo系） */
+      --ok:#16a34a;          /* 正解色 */
+      --ng:#dc2626;          /* 不正解色 */
+      --card:#ffffff;        /* カード背景 */
+      --shadow: 0 8px 24px rgba(16,24,40,.08);
+      --occl:#dde3f0;       /* 遮蔽帯 */
+    }
+    html,body{height:100%;}
+    body{
+      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      background: var(--bg); color: var(--ink);
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      display:flex; align-items:center; justify-content:center;
+      padding: clamp(12px, 2.5vmin, 24px);
+    }
+    .app{width:min(960px, 96vw);} 
+    .card{background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding: clamp(16px, 2.5vmin, 28px)}
+    header{display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:12px}
+    .title{font-weight:700; letter-spacing:.02em; font-size: clamp(18px, 2.6vmin, 22px)}
+    .muted{color:var(--muted); font-size: clamp(12px, 1.8vmin, 14px)}
+
+    .hud{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin: 8px 0 14px}
+    .right{display:flex; gap:8px; align-items:center}
+
+    button, .btn{
+      appearance:none; border:none; background:#eef2ff; color:#3730a3; font-weight:700;
+      padding:10px 14px; border-radius:999px; cursor:pointer; transition:.2s transform ease, .2s background ease;
+    }
+    button:active{transform:scale(.98)}
+    .primary{background: var(--brand); color:#fff}
+    .ghost{background:transparent; color:var(--muted)}
+
+    .stats{gap:12px}
+    .badge{background:#f1f5f9; color:#0f172a; padding:6px 10px; border-radius:999px; font-weight:600; font-size:14px}
+
+    .room-wrap{display:flex; justify-content:center}
+    .room{
+      width: min(92vw, 680px); aspect-ratio: 1/1; position:relative; border-radius: 20px;
+      background: radial-gradient(120% 140% at 50% 40%, #ffffff 0%, #f4f6ff 70%, #eef2ff 100%);
+      overflow:hidden; box-shadow: inset 0 0 0 2px #e5e7eb;
+    }
+    .blink{ position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; z-index: 20; transition: opacity .12s ease; }
+
+    /* 遮蔽帯 */
+    .occluder{ position:absolute; top:0; bottom:0; width:22%; left:-30%; z-index: 12; pointer-events:none; opacity:.8;
+      background: linear-gradient(90deg, transparent 0%, var(--occl) 30%, var(--occl) 70%, transparent 100%);
+      filter: blur(1px);
+    }
+
+    /* 家具（クリックできる大きめのヒット領域） */
+    .furniture{ position:absolute; width: 22%; aspect-ratio: 4/3; min-width:120px; max-width: 220px;
+      background:#ffffff; border-radius:18px; box-shadow: 0 10px 24px rgba(0,0,0,.08);
+      display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+      border: 2px solid #e5e7eb; transition: transform .12s ease, box-shadow .2s ease, border-color .2s ease;
+      z-index: 11;
+    }
+    .furniture .ico{font-size: clamp(24px, 5vmin, 36px)}
+    .furniture .label{font-weight:700; font-size: clamp(14px, 2.2vmin, 16px)}
+    .furniture:active{transform:scale(.98)}
+    .furniture.ask{ outline: 4px dashed #c7d2fe; outline-offset: 4px; }
+    .furniture.wrong{border-color: var(--ng); animation: nope .25s ease}
+    .furniture.correct{border-color: var(--ok); box-shadow: 0 12px 28px rgba(22,163,74,.18)}
+    @keyframes nope{0%{transform: translateX(0)} 33%{transform: translateX(-3px)} 66%{transform: translateX(3px)} 100%{transform: translateX(0)}}
+
+    /* ゴキブリ（🪳） */
+    .roach{ position:absolute; width: clamp(24px, 6.4vmin, 42px); height:auto; pointer-events:none;
+      transform: translate(0,0) rotate(0deg); transition: transform .12s linear, opacity .12s linear;
+      z-index: 10; filter: drop-shadow(0 2px 2px rgba(0,0,0,.15)); opacity: 1;
+    }
+    .roach .glyph{ font-size: 1em; display:block; transform: rotate(0deg)}
+
+    .center{ text-align:center; margin-top: 12px }
+    .msg{ font-weight:700; font-size: clamp(16px, 2.4vmin, 18px) }
+    .msg.ok{ color: var(--ok)}
+    .msg.ng{ color: var(--ng)}
+
+    .footer{display:flex; justify-content:center; gap:8px; margin-top: 10px}
+
+    /* 祝福演出 */
+    .celebrate{ position:absolute; inset:0; pointer-events:none; z-index:30; }
+    .cele-msg{ position:absolute; left:0; right:0; bottom:30%; text-align:center; font-weight:900; font-size: clamp(24px,5.5vmin,40px); color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.35); }
+    .confetti{ position:absolute; width:8px; height:14px; top:-20px; opacity:.95; background:#f43f5e; animation: confetti-fall linear forwards; }
+    @keyframes confetti-fall{ to{ transform: translateY(110vh) rotate(720deg); opacity:1; } }
+
+    /* モバイル最適化 */
+    @media (max-width:480px){
+      .furniture{min-width: 100px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app card">
+    <header>
+      <div>
+        <div class="title">かくれんぼ・ビジョントレーニング（ゴキブリ）</div>
+        <div class="muted">🪳が部屋を走り回って、家具の下に「かくれる」。レベル1〜10を順番にクリアしよう！</div>
+      </div>
+      <button id="startBtn" class="primary">スタート</button>
+    </header>
+
+    <div class="hud">
+      <div class="right stats">
+        <span class="badge">レベル <b id="level">1</b></span>
+        <span class="badge">ちょうせん <b id="tries">0</b></span>
+        <span class="badge">せいかい <b id="hits">0</b></span>
+        <button id="muteBtn" class="btn ghost" aria-pressed="false">🔊 サウンド</button>
+      </div>
+    </div>
+
+    <div class="room-wrap">
+      <div class="room" id="room" aria-label="部屋">
+        <div class="blink" id="blink"></div>
+        <!-- 家具（最大6。レベルに応じて可変で表示）-->
+        <div class="furniture" data-id="sofa" id="f-sofa" style="left:10%;top:10%">
+          <div class="ico" aria-hidden="true">🛋️</div>
+          <div class="label">ソファ</div>
+        </div>
+        <div class="furniture" data-id="bed" id="f-bed" style="left:66%;top:10%">
+          <div class="ico" aria-hidden="true">🛏️</div>
+          <div class="label">ベッド</div>
+        </div>
+        <div class="furniture" data-id="box" id="f-box" style="left:10%;top:66%">
+          <div class="ico" aria-hidden="true">📦</div>
+          <div class="label">はこ</div>
+        </div>
+        <div class="furniture" data-id="chair" id="f-chair" style="left:66%;top:66%">
+          <div class="ico" aria-hidden="true">🪑</div>
+          <div class="label">いす</div>
+        </div>
+        <div class="furniture" data-id="drawer" id="f-drawer" style="left:38%;top:18%">
+          <div class="ico" aria-hidden="true">🗄️</div>
+          <div class="label">たんす</div>
+        </div>
+        <div class="furniture" data-id="desk" id="f-desk" style="left:38%;top:66%">
+          <div class="ico" aria-hidden="true">🧸</div>
+          <div class="label">つくえ</div>
+        </div>
+        <!-- ※ ゴキブリ要素はJSで生成（複数対応） -->
+      </div>
+    </div>
+
+    <div class="center">
+      <div class="msg" id="msg">スタートをおしてね</div>
+      <div class="footer">
+        <button id="againBtn" class="btn" style="display:none">もういっかい</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== 定数・ユーティリティ ======
+    const byId = (id)=> document.getElementById(id);
+    const room = byId('room');
+    const blink = byId('blink');
+    const startBtn = byId('startBtn');
+    const againBtn = byId('againBtn');
+    const msg = byId('msg');
+    const triesEl = byId('tries');
+    const hitsEl = byId('hits');
+    const muteBtn = byId('muteBtn');
+
+    const allFurns = Array.from(document.querySelectorAll('.furniture'));
+    let activeFurns = allFurns.slice(0,4);
+
+    const LEVELS = [
+      null,
+      {speed:1,  obs:3000, furn:4, roaches:1},
+      {speed:2,  obs:2800, furn:4, roaches:1},
+      {speed:3,  obs:2600, furn:4, roaches:1},
+      {speed:4,  obs:2400, furn:5, roaches:1},
+      {speed:5,  obs:2200, furn:6, roaches:1},
+      {speed:6,  obs:2000, furn:6, roaches:2},
+      {speed:7,  obs:1800, furn:6, roaches:2},
+      {speed:8,  obs:1600, furn:6, roaches:3},
+      {speed:9,  obs:1600, furn:4, roaches:1},
+      {speed:10, obs:1400, furn:6, roaches:4}
+    ];
+
+    function pxPerSpeed(s){ return 100 + s*60; } // L1=160, L10=700 くらい
+    function rand(min,max){ return Math.random()*(max-min)+min; }
+    function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]] } return arr; }
+
+    // ====== 状態 ======
+    let state = 'ready'; // ready | moving | guessing | reveal
+    let level = 1;       // 1..10
+    let tries = 0, hits = 0;
+    let muted = false;
+
+    let roaches = [];            // {el,x,y,vx,vy,speed, boostUntil?}
+    let rafId = null;
+    let furnitureMap = new Map(); // furnitureEl -> roach[]（隠れた個体）
+    let willReset = false;       // レベル10クリア後のリセットフラグ
+    let occluders = [];          // 遮蔽帯
+    let effectTimeouts = [];     // setTimeout管理
+
+    // 祝福演出
+    let celebrateEl = null;
+
+    // マルチターゲット選択用
+    let targetsToFind = new Set(); // 隠れている家具の集合
+    let foundTargets = new Set();   // 見つけた家具の集合
+
+    // ====== 音 ======
+    let audioCtx = null;
+    function beep(freq=880, dur=120, type='sine', vol=0.08){ if(muted) return; if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; } }
+      const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type=type; o.frequency.value=freq; g.gain.value=vol; o.connect(g); g.connect(audioCtx.destination); o.start(); setTimeout(()=>{ o.stop(); }, dur); }
+    function vibrate(ms){ if(navigator.vibrate) navigator.vibrate(ms); }
+
+    muteBtn.addEventListener('click',()=>{
+      muted = !muted; muteBtn.setAttribute('aria-pressed', String(muted));
+      muteBtn.textContent = muted ? '🔇 サウンド' : '🔊 サウンド';
+      if(!muted) beep(660,80,'triangle',0.05);
+    });
+
+    // ====== 家具クリック（回答） ======
+    allFurns.forEach(f=>{
+      f.addEventListener('click', ()=>{
+        if(state !== 'guessing') return;
+        if(!activeFurns.includes(f)) return; // 非表示の家具は無視
+        const group = furnitureMap.get(f) || [];
+        if(group.length > 0){
+          // 正解の家具（複数ある場合は全て当てる）
+          if(foundTargets.has(f)) return; // 既に見つけた
+          f.classList.add('correct');
+          f.style.pointerEvents = 'none';
+          foundTargets.add(f);
+          popOutFromFurniture(f);
+
+          const remaining = targetsToFind.size - foundTargets.size;
+          if(remaining <= 0){
+            // ラウンドクリア（全部見つけた）
+            state = 'reveal';
+            activeFurns.forEach(x=>x.classList.remove('ask'));
+            hits++; hitsEl.textContent = String(hits);
+
+            const prev = level;
+            if(level < 10){ level++; willReset = false; againBtn.textContent = `レベル${level} をスタート`; }
+            else { willReset = true; againBtn.textContent = 'はじめから'; }
+            updateLevelUI();
+
+            let _msg = '';
+            if(prev === 10){ _msg = '🎉 レベル10 クリア！ おめでとう！'; celebrateAllClear(); }
+            else { _msg = `レベル${prev} クリア！ → レベル${level}`; }
+            showMessage(_msg, true);
+            beep(880,90,'square',0.06); setTimeout(()=>beep(1175,120,'square',0.06),90);
+            vibrate(60);
+            againBtn.style.display = 'inline-flex';
+            startBtn.disabled = false; startBtn.textContent = 'スタート';
+          }else{
+            // 継続（残りがある）
+            beep(740,90,'square',0.05); vibrate(30);
+            showMessage(`ナイス！ のこり ${remaining} かしょ`, true);
+          }
+        }else{
+          // 不正解 → その場でラウンド失敗
+          failRound(f);
+        }
+      })
+    });
+
+    function showMessage(t, ok){ msg.textContent = t; msg.classList.toggle('ok', !!ok); msg.classList.toggle('ng', ok===false); }
+    function updateLevelUI(){ const el = document.getElementById('level'); if(el) el.textContent = String(level); }
+
+    // ====== ラウンド制御 ======
+    startBtn.addEventListener('click', startRound);
+    againBtn.addEventListener('click', startRound);
+
+    function clearEffects(){
+      occluders.forEach(o=> o.remove()); occluders = [];
+      effectTimeouts.forEach(id=> clearTimeout(id)); effectTimeouts = [];
+      blink.style.opacity = 0;
+    }
+
+    function clearCelebrate(){ if(celebrateEl){ celebrateEl.remove(); celebrateEl = null; } }
+
+    function startRound(){
+      clearCelebrate();
+      if(willReset){ level = 1; willReset = false; updateLevelUI(); }
+      tries++; triesEl.textContent = String(tries);
+      startBtn.disabled = true; againBtn.style.display='none';
+      showMessage(`レベル${level}：🪳を目でおいかけよう！`, false);
+      state = 'moving';
+
+      // マルチターゲットの進捗をリセット
+      targetsToFind.clear(); foundTargets.clear();
+
+      const cfg = LEVELS[level];
+      setupFurniture(cfg.furn);
+      setupRoaches(cfg.roaches, pxPerSpeed(cfg.speed));
+
+      // レベル別エフェクト構成
+      const effects = buildEffects(level);
+      applyLevelSetup(level); // カモフラや初期交差など
+
+      roamFor(cfg.obs, effects).then(()=>{
+        // 観察が終わったのでエフェクトを消す
+        clearEffects();
+        // 隠れ
+        if(level === 10) hideTwoPhase();
+        else hideUnderMultiple();
+      });
+    }
+
+    function setupFurniture(count){
+      // 配置候補（6）
+      const spots = [
+        {left:10, top:10}, {left:66, top:10}, {left:10, top:66}, {left:66, top:66}, {left:38, top:18}, {left:38, top:66}
+      ];
+      shuffle(spots);
+      // 表示/非表示
+      activeFurns = allFurns.slice(); // コピー
+      shuffle(activeFurns);
+      activeFurns.forEach((f,i)=>{
+        if(i < count){
+          const s = spots[i];
+          f.style.display = 'flex'; f.style.left = s.left+'%'; f.style.top = s.top+'%';
+          f.classList.remove('ask','correct','wrong'); f.style.pointerEvents='none';
+        }else{
+          f.style.display = 'none';
+        }
+      });
+      activeFurns = activeFurns.slice(0, count);
+      furnitureMap.clear();
+    }
+
+    function setupRoaches(n, speedPx){
+      // 既存を削除
+      roaches.forEach(r=> r.el.remove());
+      roaches = [];
+
+      const R = room.getBoundingClientRect();
+      const cx = R.width*0.5, cy = R.height*0.5;
+      for(let i=0;i<n;i++){
+        const el = document.createElement('div'); el.className = 'roach';
+        const g = document.createElement('div'); g.className = 'glyph'; g.textContent = '🪳'; el.appendChild(g);
+        room.appendChild(el);
+        const ang = Math.random()*Math.PI*2;
+        const off = 10 + i*8; // 初期位置の微オフセット
+        const x = cx + Math.cos(ang)*off; const y = cy + Math.sin(ang)*off;
+        const vx = Math.cos(ang) * speedPx; const vy = Math.sin(ang) * speedPx;
+        roaches.push({el, x, y, vx, vy, speed: speedPx, boostUntil: 0});
+        setRoachPos(roaches[roaches.length-1]);
+      }
+    }
+
+    function setRoachPos(r){ r.el.style.transform = `translate(${r.x}px, ${r.y}px) rotate(${Math.atan2(r.vy, r.vx)}rad)`; }
+
+    // ====== L5〜L10 用の演出構築 ======
+    function buildEffects(lv){
+      const e = { spurtProb: 0, spurtFactor: 1.4, endBlink: false, blinkAt: null, decoyAt: null, occluders: 0 };
+      if(lv >= 5) { e.spurtProb = 0.12; }
+      if(lv === 5){ e.blinkAt = rand(400, 1200); }
+      if(lv === 7){ e.endBlink = true; }
+      if(lv === 8){ e.occluders = 1; }
+      if(lv === 9){ e.decoyAt = rand(600, 1100); }
+      if(lv === 10){ e.occluders = 2; e.spurtProb = 0.2; }
+      return e;
+    }
+
+    function applyLevelSetup(lv){
+      // 交差/カモフラなど初期設定
+      if(lv === 6 || lv === 8){
+        // 交差：中心へ向けてスタート
+        const R = room.getBoundingClientRect();
+        const cx = R.width*0.5, cy = R.height*0.5;
+        roaches.forEach((r,i)=>{
+          const ang = Math.atan2(cy - r.y, cx - r.x);
+          r.vx = Math.cos(ang) * r.speed; r.vy = Math.sin(ang) * r.speed;
+        });
+      }
+      if(lv === 6){
+        // カモフラ（1匹）
+        const idx = Math.floor(Math.random()*roaches.length);
+        roaches[idx].el.style.opacity = 0.65;
+      }
+      if(lv === 8 || lv === 10){
+        // 遮蔽帯
+        setupOccluders(lv === 10 ? 2 : 1);
+      }
+    }
+
+    function setupOccluders(count){
+      const R = room.getBoundingClientRect();
+      for(let i=0;i<count;i++){
+        const o = document.createElement('div'); o.className = 'occluder';
+        const top = rand(5, 55); // %
+        o.style.top = top+'%'; o.style.height = rand(24, 40)+'%';
+        room.appendChild(o); occluders.push(o);
+        // アニメーション開始（次フレームで左→右へ）
+        effectTimeouts.push(setTimeout(()=>{
+          o.style.transition = `left ${rand(2.6, 3.4)}s linear`;
+          o.style.left = '120%';
+        }, 20));
+      }
+    }
+
+    function flashBlink(ms=180){
+      blink.style.opacity = 1; effectTimeouts.push(setTimeout(()=> blink.style.opacity = 0, ms));
+    }
+
+    function roamFor(durationMs, effects={}){
+      return new Promise(resolve=>{
+        const R = room.getBoundingClientRect();
+        const rw = R.width, rh = R.height;
+        const size = 36; // おおよその幅
+        let t0 = performance.now();
+        let last = t0;
+        let decoyDone = false;
+
+        // 事前スケジュール
+        if(effects.blinkAt!=null){
+          effectTimeouts.push(setTimeout(()=> flashBlink(200), effects.blinkAt));
+        }
+        if(effects.endBlink){
+          // 終盤0.5s点滅
+          effectTimeouts.push(setTimeout(()=>{
+            const t1 = setInterval(()=>{
+              roaches.forEach(r=> r.el.style.opacity = (r.el.style.opacity==='0'?'1':'0'))
+            }, 250);
+            effectTimeouts.push(setTimeout(()=>{ clearInterval(t1); roaches.forEach(r=> r.el.style.opacity = '1'); }, 520));
+          }, Math.max(0, durationMs - 520)));
+        }
+
+        cancelAnimationFrame(rafId);
+        function step(now){
+          rafId = requestAnimationFrame(step);
+          const dt = Math.min(0.032, (now - last)/1000); // 秒
+          last = now;
+
+          roaches.forEach(r=>{
+            // スパート：一定確率で短時間だけ速度上げる
+            if(effects.spurtProb>0 && Math.random() < effects.spurtProb*dt){
+              r.boostUntil = now + 220; r.el.style.transform += ' scale(1.02)';
+            }
+            const spd = (r.boostUntil && now < r.boostUntil) ? r.speed*effects.spurtFactor : r.speed;
+            if(r.boostUntil && now >= r.boostUntil){ r.boostUntil = 0; }
+
+            // 方向ジッター（やや弱め）
+            if(Math.random() < 0.08){
+              const jitter = (Math.random()-0.5) * (Math.PI/3);
+              const ang = Math.atan2(r.vy, r.vx) + jitter;
+              r.vx = Math.cos(ang) * spd; r.vy = Math.sin(ang) * spd;
+            }else{
+              // 速度だけ更新
+              const ang = Math.atan2(r.vy, r.vx);
+              r.vx = Math.cos(ang) * spd; r.vy = Math.sin(ang) * spd;
+            }
+            r.x += r.vx*dt; r.y += r.vy*dt;
+            // 壁バウンド
+            if(r.x < 6){ r.x = 6; r.vx = Math.abs(r.vx); }
+            if(r.y < 6){ r.y = 6; r.vy = Math.abs(r.vy); }
+            if(r.x > rw - size - 6){ r.x = rw - size - 6; r.vx = -Math.abs(r.vx); }
+            if(r.y > rh - size - 6){ r.y = rh - size - 6; r.vy = -Math.abs(r.vy); }
+            setRoachPos(r);
+          });
+
+          // デコイ（L9）：一瞬だけ分身
+          if(level===9 && !decoyDone && effects.decoyAt!=null && now - t0 > effects.decoyAt){
+            decoyDone = true; spawnDecoy(roaches[0]);
+          }
+
+          if(now - t0 >= durationMs){ cancelAnimationFrame(rafId); resolve(); }
+        }
+        step(t0);
+      });
+    }
+
+    function spawnDecoy(r){
+      if(!r) return;
+      const clone = r.el.cloneNode(true);
+      clone.style.opacity = '0.6'; clone.style.zIndex = '9';
+      room.appendChild(clone);
+      // ほんの少しだけズラす
+      const dx = rand(-12,12), dy = rand(-12,12);
+      clone.style.transform = `translate(${r.x+dx}px, ${r.y+dy}px) rotate(${Math.atan2(r.vy, r.vx)}rad)`;
+      effectTimeouts.push(setTimeout(()=> clone.remove(), 110));
+    }
+
+    function centerOf(el){
+      const r = el.getBoundingClientRect();
+      const R = room.getBoundingClientRect();
+      return { x: r.left - R.left + r.width/2, y: r.top - R.top + r.height/2 };
+    }
+
+    function hideUnderMultiple(){
+      state = 'hiding';
+      furnitureMap.clear();
+
+      roaches.forEach((r,i)=>{
+        const f = pickTargetFurniture();
+        pushRoachToFurniture(r, f, {feint: (level>=7)});
+      });
+
+      // 回答フェーズへ
+      effectTimeouts.push(setTimeout(()=>{ showAskUI(); }, level>=7 ? 740 : 480));
+    }
+
+    function hideTwoPhase(){
+      // L10: 家具A→B→消える
+      state = 'hiding';
+      furnitureMap.clear();
+
+      roaches.forEach((r)=>{
+        const A = pickTargetFurniture();
+        const B = pickTargetFurniture(A); // Aと異なる
+        // A へ
+        moveRoachTo(r, A, 360, 0, true, ()=>{
+          // B へ（隠れるのはB）
+          moveRoachTo(r, B, 380, 0, true, ()=>{
+            if(!furnitureMap.has(B)) furnitureMap.set(B, []);
+            furnitureMap.get(B).push(r);
+            r.el.style.opacity = '0'; r.el.style.zIndex = '0';
+          });
+        });
+      });
+      effectTimeouts.push(setTimeout(()=> showAskUI(), 820));
+    }
+
+    function pickTargetFurniture(exclude){
+      const pool = activeFurns.filter(f=> f!==exclude);
+      return pool[Math.floor(Math.random()*pool.length)];
+    }
+
+    function pushRoachToFurniture(r, f, {feint=false}={}){
+      const c = centerOf(f);
+      if(feint){
+        // 家具手前に一度停止→角度を変えて本体へ
+        const ang1 = Math.atan2(c.y - r.y, c.x - r.x);
+        const preDist = Math.max(28, f.getBoundingClientRect().height*0.22);
+        const px = c.x - Math.cos(ang1)*preDist;
+        const py = c.y - Math.sin(ang1)*preDist;
+        r.el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.2,1)';
+        r.x = px; r.y = py; r.vx = Math.cos(ang1); r.vy = Math.sin(ang1);
+        setRoachPos(r);
+        effectTimeouts.push(setTimeout(()=>{
+          moveRoachTo(r, f, 260, 0, false, ()=>{
+            if(!furnitureMap.has(f)) furnitureMap.set(f, []);
+            furnitureMap.get(f).push(r);
+            r.el.style.opacity = '0'; r.el.style.zIndex = '0';
+          });
+        }, 260));
+      }else{
+        moveRoachTo(r, f, 420, 0, false, ()=>{
+          if(!furnitureMap.has(f)) furnitureMap.set(f, []);
+          furnitureMap.get(f).push(r);
+          r.el.style.opacity = '0'; r.el.style.zIndex = '0';
+        });
+      }
+    }
+
+    function moveRoachTo(r, fOrPoint, ms=420, delay=0, snap=false, cb){
+      const c = fOrPoint instanceof Element ? centerOf(fOrPoint) : fOrPoint;
+      effectTimeouts.push(setTimeout(()=>{
+        r.el.style.transition = `transform ${ms}ms cubic-bezier(.2,.9,.2,1), opacity 120ms ease`;
+        const ang = Math.atan2(c.y - r.y, c.x - r.x);
+        r.x = c.x; r.y = c.y; r.vx = Math.cos(ang); r.vy = Math.sin(ang);
+        setRoachPos(r);
+        effectTimeouts.push(setTimeout(()=>{ if(cb) cb(); }, ms+10));
+      }, delay));
+    }
+
+    function showAskUI(){
+      state = 'guessing';
+      targetsToFind = new Set(Array.from(furnitureMap.keys()));
+      foundTargets = new Set();
+      const total = targetsToFind.size;
+      const text = total>1 ? `どこに かくれた？ ${total}かしょ すべてタップ！` : 'どこに かくれた？ 家具をタップ！';
+      showMessage(text, false);
+      activeFurns.forEach(f=>{ f.classList.add('ask'); f.style.pointerEvents='auto'; });
+    }
+
+    function failRound(f){
+      if(state !== 'guessing') return;
+      state = 'fail';
+      activeFurns.forEach(x=>{ x.classList.remove('ask'); x.style.pointerEvents='none'; });
+      if(f){ f.classList.add('wrong'); setTimeout(()=>f.classList.remove('wrong'),260); }
+      // 正解の場所を全部見せる
+      furnitureMap.forEach((_, furn)=>{ popOutFromFurniture(furn); });
+      beep(220,160,'sawtooth',0.06); setTimeout(()=>beep(180,200,'sawtooth',0.05),120); vibrate(80);
+      showMessage(`ざんねん！ まちがい。レベル${level}をやりなおし`, false);
+      againBtn.textContent = `レベル${level} をやりなおし`;
+      againBtn.style.display = 'inline-flex';
+      startBtn.disabled = false; startBtn.textContent = 'スタート';
+    }
+
+    function celebrateAllClear(){
+      if(celebrateEl) celebrateEl.remove();
+      const overlay = document.createElement('div'); overlay.className = 'celebrate'; celebrateEl = overlay;
+      const m = document.createElement('div'); m.className = 'cele-msg'; m.textContent = '🎉 おめでとう！ ぜんぶクリア！';
+      overlay.appendChild(m);
+      const colors = ['#f43f5e','#f97316','#f59e0b','#22c55e','#3b82f6','#a855f7','#ec4899'];
+      for(let i=0;i<120;i++){
+        const c = document.createElement('i'); c.className = 'confetti';
+        c.style.left = (Math.random()*100)+'%';
+        c.style.animationDuration = (2.2+Math.random()*1.6)+'s';
+        c.style.animationDelay = (Math.random()*0.8)+'s';
+        c.style.background = colors[i % colors.length];
+        c.style.transform = `translateY(-20px) rotate(${Math.random()*180}deg)`;
+        overlay.appendChild(c);
+      }
+      room.appendChild(overlay);
+      // サウンドとバイブ
+      beep(880,120,'square',0.07); setTimeout(()=>beep(1175,140,'square',0.07),130); setTimeout(()=>beep(1567,200,'square',0.07),290);
+      if(navigator.vibrate) vibrate([80,60,80,60,120]);
+    }
+
+    function popOutFromFurniture(f){
+      const arr = furnitureMap.get(f) || [];
+      const c = centerOf(f);
+      arr.forEach((r,idx)=>{
+        r.el.style.transition = 'transform 260ms cubic-bezier(.2,1,.2,1), opacity 160ms ease';
+        r.el.style.opacity = '1'; r.el.style.zIndex = '10';
+        const base = -Math.PI/2; // 上方向へ
+        const spread = (idx - (arr.length-1)/2) * (Math.PI/10);
+        const ang = base + spread;
+        const dist = Math.max(40, f.getBoundingClientRect().height*0.3);
+        r.x = c.x + Math.cos(ang)*dist;
+        r.y = c.y + Math.sin(ang)*dist;
+        r.vx = Math.cos(ang); r.vy = Math.sin(ang);
+        setRoachPos(r);
+      });
+    }
+
+    // 初期メッセージ
+    showMessage('スタートをおしてね', false);
+  </script>
+</body>
+</html>
