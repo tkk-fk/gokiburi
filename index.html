@@ -3,168 +3,252 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>かくれんぼ・ビジョントレーニング（ゴキブリ）</title>
-  <meta name="description" content="ゴキブリが動き回って家具の下に隠れる。どこに隠れたか当てることで眼球運動（追視・サッケード）を楽しく鍛える、シンプルなWebアプリ。" />
+  <title>かくれんぼ・ビジョントレーニング</title>
+  <meta name="description" content="虫やおばけが部屋を動き回って家具の下にかくれる。どこにかくれたか当てることで、目で追う力（追視・サッケード）を楽しく育てるWebアプリ。" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
   <style>
     :root{
       --bg:#f6f7fb; --ink:#101828; --muted:#667085; --brand:#4f46e5;
       --ok:#16a34a; --ng:#dc2626; --card:#ffffff; --shadow:0 8px 24px rgba(16,24,40,.08);
-      --occl:#dde3f0;
+      --occl:#dde3f0; --spr:40px;
     }
-    html,body{height:100%}
+    html,body{height:100%; overscroll-behavior:none}
     body{
-      margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      margin:0;
+      font-family:"BIZ UDPGothic", system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Noto Sans JP", sans-serif;
       background:var(--bg); color:var(--ink);
-      -webkit-tap-highlight-color:transparent; user-select:none;
-      /* 安全域 & タブレットでのはみ出し防止 */
+      -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none;
+      touch-action:manipulation;
+      box-sizing:border-box;
       padding:
-        max(12px, calc(env(safe-area-inset-top))) 
-        max(12px, 2.5vmin) 
-        max(12px, calc(env(safe-area-inset-bottom))) 
+        max(12px, env(safe-area-inset-top))
+        max(12px, 2.5vmin)
+        max(12px, env(safe-area-inset-bottom))
         max(12px, 2.5vmin);
-      min-height: 100svh; /* iOSのアドレスバー問題を軽減 */
+      min-height:100vh; min-height:100dvh;
       display:flex; align-items:center; justify-content:center;
     }
     .app{
       width:min(960px, 96vw);
-      max-height:96svh; /* 画面高に収める上限 */
+      max-height:96vh; max-height:96dvh;
       background:var(--card); border-radius:24px; box-shadow:var(--shadow);
-      padding: clamp(14px, 2.5vmin, 28px);
-      display:grid;
-      grid-template-rows:auto auto 1fr auto; /* header, hud, room, footer */
-      gap:10px;
+      padding:clamp(14px, 2.5vmin, 28px);
+      display:grid; grid-template-rows:auto auto 1fr auto; gap:10px;
+      box-sizing:border-box;
     }
     header{display:flex; gap:12px; align-items:center; justify-content:space-between}
-    .title{font-weight:700; letter-spacing:.02em; font-size: clamp(18px, 2.6vmin, 22px)}
-    .muted{color:var(--muted); font-size: clamp(12px, 1.8vmin, 14px)}
+    .title{font-weight:700; letter-spacing:.02em; font-size:clamp(18px, 2.6vmin, 22px)}
+    .muted{color:var(--muted); font-size:clamp(12px, 1.8vmin, 14px); margin-top:2px}
 
     .hud{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between}
-    .right{display:flex; gap:8px; align-items:center}
+    .row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
 
-    button, .btn{
-      appearance:none; border:none; background:#eef2ff; color:#3730a3; font-weight:700;
-      padding:10px 14px; border-radius:999px; cursor:pointer; transition:.2s transform ease,.2s background ease;
+    button{
+      font-family:inherit; appearance:none; border:none; background:#eef2ff; color:#3730a3; font-weight:700;
+      min-height:44px; padding:10px 16px; border-radius:999px; cursor:pointer;
+      transition:.2s transform ease,.2s background ease; font-size:15px; white-space:nowrap; flex-shrink:0;
     }
     button:active{transform:scale(.98)}
+    button:disabled{opacity:.5; cursor:default}
+    button:focus-visible{outline:3px solid #a5b4fc; outline-offset:2px}
     .primary{background:var(--brand); color:#fff}
     .ghost{background:transparent; color:var(--muted)}
-    .stats{gap:12px}
-    .badge{background:#f1f5f9; color:#0f172a; padding:6px 10px; border-radius:999px; font-weight:600; font-size:14px}
+    .badge{background:#f1f5f9; color:#0f172a; padding:6px 10px; border-radius:999px; font-weight:700; font-size:14px}
 
-    /* プレイエリア：正方形をJSでサイズ決定（幅・高さの小さい方） */
+    /* キャラクター選択 */
+    .chars{display:flex; gap:6px; flex-wrap:wrap}
+    .chip{
+      display:flex; align-items:center; gap:4px;
+      min-width:44px; min-height:44px; padding:4px 10px 4px 6px;
+      border-radius:14px; background:#f8fafc; color:var(--ink);
+      border:2px solid #e5e7eb; font-size:13px;
+    }
+    .chip svg{width:32px; height:32px; display:block}
+    .chip[aria-pressed="true"]{border-color:var(--brand); background:#eef2ff; color:#3730a3}
+    @media (max-width:600px){ .chip .nm{display:none} .chip{padding:4px 6px} }
+
+    /* プレイエリア（正方形サイズはJSで決定） */
     .room-wrap{display:flex; justify-content:center; align-items:center; min-height:0; overflow:hidden}
     .room{
       position:relative; border-radius:20px; overflow:hidden;
-      background: radial-gradient(120% 140% at 50% 40%, #ffffff 0%, #f4f6ff 70%, #eef2ff 100%);
-      box-shadow: inset 0 0 0 2px #e5e7eb;
-      /* width/height はJSが設定 */
+      background:radial-gradient(120% 140% at 50% 40%, #ffffff 0%, #f4f6ff 70%, #eef2ff 100%);
+      box-shadow:inset 0 0 0 2px #e5e7eb;
     }
-    .blink{position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; z-index:20; transition: opacity .12s ease;}
 
     /* 遮蔽帯 */
     .occluder{
-      position:absolute; top:0; bottom:0; width:22%; left:-30%; z-index:12; pointer-events:none; opacity:.8;
-      background: linear-gradient(90deg, transparent 0%, var(--occl) 30%, var(--occl) 70%, transparent 100%);
-      filter: blur(1px);
+      position:absolute; width:22%; left:-30%; z-index:12; pointer-events:none; opacity:.85;
+      background:linear-gradient(90deg, transparent 0%, var(--occl) 30%, var(--occl) 70%, transparent 100%);
+      filter:blur(1px);
     }
 
-    /* 家具（中心アンカー + 可変サイズ） */
+    /* 家具（left/top は中心座標） */
     .furniture{
       position:absolute; left:50%; top:50%;
-      width: clamp(70px, 22%, 180px); aspect-ratio:4/3;
-      transform: translate(-50%,-50%); /* 中心を%座標に合わせる */
+      width:clamp(70px, 22%, 180px); aspect-ratio:4/3; box-sizing:border-box;
+      transform:translate(-50%,-50%);
       background:#ffffff; border-radius:18px; box-shadow:0 10px 24px rgba(0,0,0,.08);
       display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
-      border:2px solid #e5e7eb; transition: transform .12s ease, box-shadow .2s ease, border-color .2s ease;
-      z-index:11;
+      border:2px solid #e5e7eb; transition:box-shadow .2s ease, border-color .2s ease;
+      z-index:11; cursor:pointer;
     }
-    .furniture:active{ transform: translate(-50%,-50%) scale(.98) }
-    .furniture .ico{font-size: clamp(24px, 5vmin, 36px)}
-    .furniture .label{font-weight:700; font-size: clamp(14px, 2.2vmin, 16px)}
-    .furniture.ask{ outline:4px dashed #c7d2fe; outline-offset:4px; }
-    .furniture.wrong{border-color: var(--ng); animation: nope .25s ease}
-    .furniture.correct{border-color: var(--ok); box-shadow:0 12px 28px rgba(22,163,74,.18)}
-    @keyframes nope{0%{transform: translate(-50%,-50%) translateX(0)} 33%{transform: translate(-50%,-50%) translateX(-3px)} 66%{transform: translate(-50%,-50%) translateX(3px)} 100%{transform: translate(-50%,-50%) translateX(0)}}
-
-    /* ゴキブリ */
-    .roach{
-      position:absolute; width: clamp(20px, 6vmin, 42px); height:auto; pointer-events:none;
-      transform: translate(0,0) rotate(0deg); transition: transform .12s linear, opacity .12s linear;
-      z-index:10; filter: drop-shadow(0 2px 2px rgba(0,0,0,.15)); opacity:1;
+    .furniture .ico{width:58%; line-height:0}
+    .furniture .ico svg{width:100%; height:auto; display:block}
+    .furniture .label{font-weight:700; font-size:clamp(13px, 2.2vmin, 16px); margin-top:2px}
+    .furniture.ask{outline:4px dashed #c7d2fe; outline-offset:4px}
+    .furniture.wrong{border-color:#fca5a5; animation:nope .25s ease}
+    .furniture.correct{border-color:var(--ok); box-shadow:0 12px 28px rgba(22,163,74,.18)}
+    @keyframes nope{
+      0%{transform:translate(-50%,-50%) translateX(0)}
+      33%{transform:translate(-50%,-50%) translateX(-3px)}
+      66%{transform:translate(-50%,-50%) translateX(3px)}
+      100%{transform:translate(-50%,-50%) translateX(0)}
     }
-    .roach .glyph{ font-size: 1em; display:block; transform: rotate(0deg)}
 
-    .center{ text-align:center }
-    .msg{ font-weight:700; font-size: clamp(16px, 2.4vmin, 18px) }
-    .msg.ok{ color: var(--ok)} .msg.ng{ color: var(--ng)}
-    .footer{display:flex; justify-content:center; gap:8px; margin-top:8px}
+    /* キャラクター（位置は中心座標をJSで translate） */
+    .sprite{
+      position:absolute; left:0; top:0; width:var(--spr); height:var(--spr);
+      pointer-events:none; z-index:10; will-change:transform, opacity;
+      filter:drop-shadow(0 2px 2px rgba(0,0,0,.18));
+    }
+    .sprite svg{width:100%; height:100%; display:block}
+
+    .center{text-align:center}
+    .msg{font-weight:700; font-size:clamp(16px, 2.4vmin, 18px); min-height:1.4em}
+    .msg.ok{color:var(--ok)}
+    .footer{display:flex; justify-content:center; gap:8px; margin-top:8px; min-height:44px}
 
     /* 祝福演出 */
-    .celebrate{ position:absolute; inset:0; pointer-events:none; z-index:30; }
-    .cele-msg{ position:absolute; left:0; right:0; bottom:30%; text-align:center; font-weight:900; font-size: clamp(24px,5.5vmin,40px); color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.35); }
-    .confetti{ position:absolute; width:8px; height:14px; top:-20px; opacity:.95; background:#f43f5e; animation: confetti-fall linear forwards; }
-    @keyframes confetti-fall{ to{ transform: translateY(110vh) rotate(720deg); opacity:1; } }
+    .celebrate{position:absolute; inset:0; pointer-events:none; z-index:30}
+    .cele-msg{position:absolute; left:0; right:0; bottom:30%; text-align:center; font-weight:700; font-size:clamp(24px,5.5vmin,40px); color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.35)}
+    .confetti{position:absolute; width:8px; height:14px; top:-20px; opacity:.95; animation:confetti-fall linear forwards}
+    @keyframes confetti-fall{ to{ transform:translateY(110vh) rotate(720deg) } }
 
-    /* モバイル微調整 */
-    @media (max-width:480px){ .badge{font-size:13px} }
+    @media (prefers-reduced-motion: reduce){
+      .confetti{display:none}
+      .furniture.wrong{animation:none}
+    }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
       <div>
-        <div class="title">かくれんぼ・ビジョントレーニング（ゴキブリ）</div>
-        <div class="muted">🪳が部屋を走り回って、家具の下に「かくれる」。レベル1〜10を順番にクリアしよう！</div>
+        <div class="title">かくれんぼ・ビジョントレーニング</div>
+        <div class="muted">部屋を走り回って、家具の下に「かくれる」よ。レベル1〜10を順番にクリアしよう！</div>
       </div>
-      <button id="startBtn" class="primary">スタート</button>
+      <div class="row">
+        <button id="homeBtn" class="ghost">はじめにもどる</button>
+        <button id="startBtn" class="primary">スタート</button>
+      </div>
     </header>
 
     <div class="hud">
-      <div class="right stats">
+      <div class="chars" id="chars" role="group" aria-label="キャラクターをえらぶ"></div>
+      <div class="row">
         <span class="badge">レベル <b id="level">1</b></span>
         <span class="badge">ちょうせん <b id="tries">0</b></span>
         <span class="badge">せいかい <b id="hits">0</b></span>
-        <button id="muteBtn" class="btn ghost" aria-pressed="false">🔊 サウンド</button>
+        <button id="muteBtn" class="ghost" aria-pressed="false">🔊 サウンド</button>
       </div>
     </div>
 
     <div class="room-wrap">
       <div class="room" id="room" aria-label="部屋">
-        <div class="blink" id="blink"></div>
-
-        <!-- 家具（中心アンカーのため、left/topは%の“中心座標”扱いに） -->
-        <div class="furniture" data-id="sofa"   id="f-sofa"   style="left:10%;top:10%">
-          <div class="ico" aria-hidden="true">🛋️</div><div class="label">ソファ</div>
-        </div>
-        <div class="furniture" data-id="bed"    id="f-bed"    style="left:66%;top:10%">
-          <div class="ico" aria-hidden="true">🛏️</div><div class="label">ベッド</div>
-        </div>
-        <div class="furniture" data-id="box"    id="f-box"    style="left:10%;top:66%">
-          <div class="ico" aria-hidden="true">📦</div><div class="label">はこ</div>
-        </div>
-        <div class="furniture" data-id="chair"  id="f-chair"  style="left:66%;top:66%">
-          <div class="ico" aria-hidden="true">🪑</div><div class="label">いす</div>
-        </div>
-        <div class="furniture" data-id="drawer" id="f-drawer" style="left:38%;top:18%">
-          <div class="ico" aria-hidden="true">🗄️</div><div class="label">たんす</div>
-        </div>
-        <div class="furniture" data-id="desk"   id="f-desk"   style="left:38%;top:66%">
-          <div class="ico" aria-hidden="true">🧸</div><div class="label">つくえ</div>
-        </div>
-        <!-- ※ ゴキブリはJSで生成 -->
+        <div class="furniture" data-id="sofa"><div class="ico"></div><div class="label">ソファ</div></div>
+        <div class="furniture" data-id="bed"><div class="ico"></div><div class="label">ベッド</div></div>
+        <div class="furniture" data-id="box"><div class="ico"></div><div class="label">はこ</div></div>
+        <div class="furniture" data-id="chair"><div class="ico"></div><div class="label">いす</div></div>
+        <div class="furniture" data-id="drawer"><div class="ico"></div><div class="label">たんす</div></div>
+        <div class="furniture" data-id="desk"><div class="ico"></div><div class="label">つくえ</div></div>
       </div>
     </div>
 
     <div class="center">
-      <div class="msg" id="msg">スタートをおしてね</div>
+      <div class="msg" id="msg">キャラクターをえらんで、スタートをおしてね</div>
       <div class="footer">
-        <button id="againBtn" class="btn" style="display:none">もういっかい</button>
+        <button id="againBtn" style="display:none">もういっかい</button>
       </div>
     </div>
   </div>
 
   <script>
-    // ====== 定数・ユーティリティ ======
+    // ====== 絵（SVG：全端末で同じ見た目にするため絵文字を使わない） ======
+    // キャラは右向きで描画（進行方向に回転させる）
+    const CHARS = {
+      roach: { name:'ゴキブリ', rotate:true, svg:
+        '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+        '<g stroke="#3b2414" stroke-width="3" stroke-linecap="round" fill="none">' +
+        '<path d="M60 36 L66 20 L74 14"/><path d="M60 64 L66 80 L74 86"/>' +
+        '<path d="M48 34 L44 16 L36 8"/><path d="M48 66 L44 84 L36 92"/>' +
+        '<path d="M34 36 L22 20 L10 16"/><path d="M34 64 L22 80 L10 84"/>' +
+        '<path d="M88 46 Q95 30 98 10"/><path d="M88 54 Q95 70 98 90"/></g>' +
+        '<ellipse cx="44" cy="50" rx="34" ry="19" fill="#7c4a24"/>' +
+        '<path d="M14 50 L64 50" stroke="#4a2a14" stroke-width="2"/>' +
+        '<ellipse cx="72" cy="50" rx="11" ry="16" fill="#5b3419"/>' +
+        '<ellipse cx="85" cy="50" rx="7" ry="8" fill="#3b2414"/></svg>' },
+      ladybug: { name:'てんとうむし', rotate:true, svg:
+        '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+        '<g stroke="#1f2937" stroke-width="3" stroke-linecap="round">' +
+        '<path d="M38 26 L32 12"/><path d="M52 22 L54 9"/><path d="M64 26 L72 13"/>' +
+        '<path d="M38 74 L32 88"/><path d="M52 78 L54 91"/><path d="M64 74 L72 87"/></g>' +
+        '<circle cx="80" cy="50" r="13" fill="#1f2937"/>' +
+        '<circle cx="85" cy="44" r="3" fill="#fff"/><circle cx="85" cy="56" r="3" fill="#fff"/>' +
+        '<circle cx="50" cy="50" r="30" fill="#e11d48"/>' +
+        '<path d="M20 50 L80 50" stroke="#1f2937" stroke-width="2.5"/>' +
+        '<g fill="#1f2937"><circle cx="38" cy="35" r="6"/><circle cx="58" cy="33" r="5"/><circle cx="68" cy="42" r="3.5"/>' +
+        '<circle cx="38" cy="65" r="6"/><circle cx="58" cy="67" r="5"/><circle cx="68" cy="58" r="3.5"/><circle cx="26" cy="50" r="4"/></g></svg>' },
+      mouse: { name:'ねずみ', rotate:true, svg:
+        '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+        '<path d="M18 50 Q6 50 4 36 Q2 26 10 20" stroke="#f9a8d4" stroke-width="3.5" fill="none" stroke-linecap="round"/>' +
+        '<ellipse cx="44" cy="50" rx="28" ry="20" fill="#9ca3af"/>' +
+        '<circle cx="66" cy="33" r="10" fill="#9ca3af"/><circle cx="66" cy="33" r="5.5" fill="#f9a8d4"/>' +
+        '<circle cx="66" cy="67" r="10" fill="#9ca3af"/><circle cx="66" cy="67" r="5.5" fill="#f9a8d4"/>' +
+        '<path d="M60 38 Q86 44 94 50 Q86 56 60 62 Z" fill="#9ca3af"/>' +
+        '<circle cx="94" cy="50" r="3.5" fill="#f472b6"/>' +
+        '<circle cx="79" cy="44.5" r="2.6" fill="#111827"/><circle cx="79" cy="55.5" r="2.6" fill="#111827"/></svg>' },
+      ghost: { name:'おばけ', rotate:false, svg:
+        '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+        '<path d="M20 90 L20 44 Q20 12 50 12 Q80 12 80 44 L80 90 L70 82 L60 90 L50 82 L40 90 L30 82 Z" fill="#fff" stroke="#94a3b8" stroke-width="3" stroke-linejoin="round"/>' +
+        '<ellipse cx="40" cy="44" rx="5" ry="7" fill="#1e293b"/><ellipse cx="60" cy="44" rx="5" ry="7" fill="#1e293b"/>' +
+        '<ellipse cx="50" cy="60" rx="4.5" ry="5" fill="#1e293b"/>' +
+        '<ellipse cx="32" cy="54" rx="5" ry="3" fill="#fecdd3"/><ellipse cx="68" cy="54" rx="5" ry="3" fill="#fecdd3"/></svg>' }
+    };
+    const FURN_SVG = {
+      sofa:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="10" y="10" width="44" height="18" rx="5" fill="#60a5fa"/>' +
+        '<rect x="6" y="24" width="52" height="14" rx="4" fill="#3b82f6"/>' +
+        '<rect x="4" y="18" width="10" height="22" rx="4" fill="#2563eb"/><rect x="50" y="18" width="10" height="22" rx="4" fill="#2563eb"/>' +
+        '<rect x="8" y="40" width="4" height="5" fill="#1e3a8a"/><rect x="52" y="40" width="4" height="5" fill="#1e3a8a"/></svg>',
+      bed:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="4" y="8" width="6" height="36" rx="2" fill="#a16207"/>' +
+        '<rect x="8" y="22" width="52" height="14" rx="3" fill="#fde68a"/>' +
+        '<rect x="12" y="15" width="14" height="9" rx="3" fill="#fff" stroke="#d6d3d1"/>' +
+        '<rect x="28" y="18" width="32" height="18" rx="3" fill="#f472b6"/>' +
+        '<rect x="6" y="36" width="56" height="4" fill="#a16207"/><rect x="56" y="28" width="6" height="16" rx="2" fill="#a16207"/></svg>',
+      box:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="8" y="14" width="48" height="30" rx="2" fill="#d6a15e"/>' +
+        '<path d="M8 14 L16 5 L48 5 L56 14 Z" fill="#e8bd83"/>' +
+        '<rect x="28" y="5" width="8" height="39" fill="#b7813f" opacity=".55"/></svg>',
+      chair:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="18" y="3" width="28" height="21" rx="4" fill="#f59e0b"/>' +
+        '<rect x="14" y="24" width="36" height="7" rx="3" fill="#d97706"/>' +
+        '<rect x="17" y="31" width="4" height="15" fill="#92400e"/><rect x="43" y="31" width="4" height="15" fill="#92400e"/></svg>',
+      drawer:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="12" y="3" width="40" height="43" rx="3" fill="#b45309"/>' +
+        '<rect x="16" y="7" width="32" height="11" rx="1.5" fill="#d97706"/><rect x="16" y="20" width="32" height="11" rx="1.5" fill="#d97706"/>' +
+        '<rect x="16" y="33" width="32" height="10" rx="1.5" fill="#d97706"/>' +
+        '<g fill="#78350f"><circle cx="32" cy="12.5" r="1.8"/><circle cx="32" cy="25.5" r="1.8"/><circle cx="32" cy="38" r="1.8"/></g></svg>',
+      desk:
+        '<svg viewBox="0 0 64 48" aria-hidden="true"><rect x="4" y="12" width="56" height="6" rx="2" fill="#78716c"/>' +
+        '<rect x="38" y="18" width="18" height="14" fill="#a8a29e"/><circle cx="47" cy="25" r="1.8" fill="#57534e"/>' +
+        '<rect x="8" y="18" width="4" height="27" fill="#57534e"/><rect x="52" y="32" width="4" height="13" fill="#57534e"/>' +
+        '<rect x="14" y="4" width="10" height="8" rx="1" fill="#93c5fd"/></svg>'
+    };
+
+    // ====== 要素 ======
     const $ = (sel, root=document)=> root.querySelector(sel);
     const byId = (id)=> document.getElementById(id);
     const room = byId('room');
@@ -173,15 +257,17 @@
     const header = $('header');
     const hud = $('.hud');
     const centerEl = $('.center');
-    const blink = byId('blink');
     const startBtn = byId('startBtn');
+    const homeBtn = byId('homeBtn');
     const againBtn = byId('againBtn');
     const msg = byId('msg');
     const triesEl = byId('tries');
     const hitsEl = byId('hits');
     const muteBtn = byId('muteBtn');
+    const charsEl = byId('chars');
 
     const allFurns = Array.from(document.querySelectorAll('.furniture'));
+    allFurns.forEach(f=>{ $('.ico', f).innerHTML = FURN_SVG[f.dataset.id]; });
     let activeFurns = allFurns.slice(0,4);
 
     const LEVELS = [
@@ -197,24 +283,33 @@
       {speed:9,  obs:1600, furn:4, roaches:1},
       {speed:10, obs:1400, furn:6, roaches:4}
     ];
+    // 家具の中心位置（3列×2段。部屋の端で切れない範囲）
+    const SPOTS = [[17,26],[50,26],[83,26],[17,74],[50,74],[83,74]];
+    const TURN_RATE = 4.8;   // 1秒あたりの方向転換の頻度（旧：60fpsで毎フレーム8%相当）
+    const BASE_ROOM = 600;   // この部屋サイズを基準に速さを調整
 
-    function pxPerSpeed(s){ return 100 + s*60; }
+    function clamp(v,a,b){ return Math.min(b, Math.max(a, v)); }
     function rand(min,max){ return Math.random()*(max-min)+min; }
     function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]] } return arr; }
+    function pxPerSpeed(s){ return (100 + s*60) * clamp(roomW/BASE_ROOM, 0.55, 1.4); }
 
     // ====== 状態 ======
-    let state = 'ready';
+    let state = 'ready';          // ready / moving / hiding / guessing / reveal / fail
     let level = 1;
     let tries = 0, hits = 0;
     let muted = false;
+    let charKey = 'roach';
+    try{ const s = localStorage.getItem('tkk-kakurenbo-char'); if(s && CHARS[s]) charKey = s; }catch(e){}
 
-    let roaches = [];            // {el,x,y,vx,vy,speed, boostUntil?}
+    let roomW = 400, roomH = 400, SPR = 40;
+    let roaches = [];             // {el,x,y,vx,vy,speed,boostUntil,baseOpacity}  x,yは中心座標
     let rafId = null;
-    let furnitureMap = new Map(); // furnitureEl -> roach[]（隠れた個体）
+    let furnitureMap = new Map(); // 家具 -> かくれた個体の配列
     let willReset = false;
     let occluders = [];
     let effectTimeouts = [];
     let celebrateEl = null;
+    let roundId = 0;              // はじめにもどったとき、古いラウンドの続きを止めるため
     let targetsToFind = new Set();
     let foundTargets = new Set();
 
@@ -223,11 +318,15 @@
     function beep(freq=880, dur=120, type='sine', vol=0.08){
       if(muted) return;
       if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; } }
+      if(audioCtx.state === 'suspended') audioCtx.resume();
       const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
-      o.type=type; o.frequency.value=freq; g.gain.value=vol; o.connect(g); g.connect(audioCtx.destination);
-      o.start(); setTimeout(()=>{ o.stop(); }, dur);
+      const t = audioCtx.currentTime;
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur/1000);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur/1000 + 0.02);
     }
-    function vibrate(ms){ if(navigator.vibrate) navigator.vibrate(ms); }
+    function vibrate(p){ if(navigator.vibrate) navigator.vibrate(p); }
 
     muteBtn.addEventListener('click',()=>{
       muted = !muted; muteBtn.setAttribute('aria-pressed', String(muted));
@@ -235,7 +334,32 @@
       if(!muted) beep(660,80,'triangle',0.05);
     });
 
-    // ====== 家具クリック（回答） ======
+    // ====== キャラクター選択 ======
+    function charName(){ return CHARS[charKey].name; }
+    function buildCharChips(){
+      charsEl.innerHTML = '';
+      Object.keys(CHARS).forEach(k=>{
+        const b = document.createElement('button');
+        b.className = 'chip'; b.type = 'button'; b.dataset.key = k;
+        b.setAttribute('aria-pressed', String(k===charKey));
+        b.setAttribute('aria-label', CHARS[k].name);
+        b.innerHTML = CHARS[k].svg + '<span class="nm">' + CHARS[k].name + '</span>';
+        b.addEventListener('click', ()=> selectChar(k));
+        charsEl.appendChild(b);
+      });
+    }
+    function setCharChipsEnabled(on){ charsEl.querySelectorAll('.chip').forEach(b=> b.disabled = !on); }
+    function selectChar(k){
+      if(state === 'moving' || state === 'hiding' || state === 'guessing') return;
+      charKey = k;
+      try{ localStorage.setItem('tkk-kakurenbo-char', k); }catch(e){}
+      charsEl.querySelectorAll('.chip').forEach(b=> b.setAttribute('aria-pressed', String(b.dataset.key===k)));
+      roaches.forEach(r=>{ r.el.innerHTML = CHARS[k].svg; setPos(r); });
+      beep(700,70,'triangle',0.04);
+      if(state === 'ready') showMessage(`${charName()}で あそぼう！ スタートをおしてね`, null);
+    }
+
+    // ====== 家具タップ（回答） ======
     allFurns.forEach(f=>{
       f.addEventListener('click', ()=>{
         if(state !== 'guessing') return;
@@ -246,24 +370,21 @@
           f.classList.add('correct');
           f.style.pointerEvents = 'none';
           foundTargets.add(f);
-          popOutFromFurniture(f);
+          popOutFromFurniture(f, false);
           const remaining = targetsToFind.size - foundTargets.size;
           if(remaining <= 0){
             state = 'reveal';
-            activeFurns.forEach(x=>x.classList.remove('ask'));
+            activeFurns.forEach(x=> x.classList.remove('ask'));
             hits++; hitsEl.textContent = String(hits);
             const prev = level;
             if(level < 10){ level++; willReset = false; againBtn.textContent = `レベル${level} をスタート`; }
             else { willReset = true; againBtn.textContent = 'はじめから'; }
             updateLevelUI();
-            let _msg = '';
-            if(prev === 10){ _msg = '🎉 レベル10 クリア！ おめでとう！'; celebrateAllClear(); }
-            else { _msg = `レベル${prev} クリア！ → レベル${level}`; }
-            showMessage(_msg, true);
+            if(prev === 10){ showMessage('🎉 レベル10 クリア！ おめでとう！', true); celebrateAllClear(); }
+            else { showMessage(`レベル${prev} クリア！ → レベル${level}`, true); }
             beep(880,90,'square',0.06); setTimeout(()=>beep(1175,120,'square',0.06),90);
             vibrate(60);
-            againBtn.style.display = 'inline-flex';
-            startBtn.disabled = false; startBtn.textContent = 'スタート';
+            endRoundUI();
           }else{
             beep(740,90,'square',0.05); vibrate(30);
             showMessage(`ナイス！ のこり ${remaining} かしょ`, true);
@@ -274,26 +395,52 @@
       });
     });
 
-    function showMessage(t, ok){ msg.textContent = t; msg.classList.toggle('ok', !!ok); msg.classList.toggle('ng', ok===false); }
-    function updateLevelUI(){ const el = byId('level'); if(el) el.textContent = String(level); }
+    function showMessage(t, ok){ msg.textContent = t; msg.classList.toggle('ok', ok === true); }
+    function updateLevelUI(){ byId('level').textContent = String(level); }
+    function endRoundUI(){
+      againBtn.style.display = 'inline-flex';
+      startBtn.disabled = false; startBtn.textContent = 'スタート';
+      setCharChipsEnabled(true);
+    }
+
+    // ====== はじめにもどる（いつでも押せる） ======
+    function resetToStart(){
+      roundId++;
+      cancelAnimationFrame(rafId);
+      clearEffects(); clearCelebrate();
+      roaches.forEach(r=> r.el.remove()); roaches = [];
+      furnitureMap.clear(); targetsToFind.clear(); foundTargets.clear();
+      state = 'ready';
+      level = 1; willReset = false; tries = 0; hits = 0;
+      updateLevelUI(); triesEl.textContent = '0'; hitsEl.textContent = '0';
+      setupFurniture(4);
+      againBtn.style.display = 'none';
+      startBtn.disabled = false; startBtn.textContent = 'スタート';
+      setCharChipsEnabled(true);
+      showMessage(`${charName()}で あそぼう！ スタートをおしてね`, null);
+    }
+    homeBtn.addEventListener('click', resetToStart);
 
     // ====== ラウンド制御 ======
-    byId('startBtn').addEventListener('click', startRound);
-    byId('againBtn').addEventListener('click', startRound);
+    startBtn.addEventListener('click', startRound);
+    againBtn.addEventListener('click', startRound);
 
     function clearEffects(){
       occluders.forEach(o=> o.remove()); occluders = [];
       effectTimeouts.forEach(id=> clearTimeout(id)); effectTimeouts = [];
-      blink.style.opacity = 0;
     }
     function clearCelebrate(){ if(celebrateEl){ celebrateEl.remove(); celebrateEl = null; } }
+    function later(fn, ms){ effectTimeouts.push(setTimeout(fn, ms)); }
 
     function startRound(){
-      clearCelebrate();
+      if(state === 'moving' || state === 'hiding') return;
+      clearCelebrate(); clearEffects();
+      cancelAnimationFrame(rafId);
       if(willReset){ level = 1; willReset = false; updateLevelUI(); }
       tries++; triesEl.textContent = String(tries);
-      startBtn.disabled = true; againBtn.style.display='none';
-      showMessage(`レベル${level}：🪳を目でおいかけよう！`, false);
+      startBtn.disabled = true; againBtn.style.display = 'none';
+      setCharChipsEnabled(false);
+      showMessage(`レベル${level}：${charName()}を 目で おいかけよう！`, null);
       state = 'moving';
       targetsToFind.clear(); foundTargets.clear();
 
@@ -304,26 +451,26 @@
       const effects = buildEffects(level);
       applyLevelSetup(level);
 
+      const myRound = ++roundId;
       roamFor(cfg.obs, effects).then(()=>{
+        if(myRound !== roundId || state !== 'moving') return;
         clearEffects();
         if(level === 10) hideTwoPhase();
         else hideUnderMultiple();
       });
     }
 
-    // 家具配置（中心アンカー用にleft/topはそのまま、CSS側でtranslate(-50%,-50%)）
     function setupFurniture(count){
-      const spots = [
-        {left:10, top:10}, {left:66, top:10}, {left:10, top:66}, {left:66, top:66}, {left:38, top:18}, {left:38, top:66}
-      ];
-      shuffle(spots);
-      activeFurns = allFurns.slice(); shuffle(activeFurns);
+      const spots = shuffle(SPOTS.slice());
+      activeFurns = shuffle(allFurns.slice());
       activeFurns.forEach((f,i)=>{
+        f.classList.remove('ask','correct','wrong');
+        f.style.pointerEvents = 'none';
         if(i < count){
-          const s = spots[i];
+          const [x,y] = spots[i];
           f.style.display = 'flex';
-          f.style.left = s.left+'%'; f.style.top = s.top+'%';
-          f.classList.remove('ask','correct','wrong'); f.style.pointerEvents='none';
+          f.style.left = (x + rand(-3,3)) + '%';
+          f.style.top  = (y + rand(-3,3)) + '%';
         }else{
           f.style.display = 'none';
         }
@@ -332,310 +479,303 @@
       furnitureMap.clear();
     }
 
+    // レベル1〜3は家具の「上」を通る（見失いにくい）。レベル4からは家具の下をくぐる
+    function roamZ(){ return level <= 3 ? '13' : '10'; }
+
     function setupRoaches(n, speedPx){
       roaches.forEach(r=> r.el.remove());
       roaches = [];
-      const R = room.getBoundingClientRect();
-      const cx = R.width*0.5, cy = R.height*0.5;
+      const cx = roomW*0.5, cy = roomH*0.5;
       for(let i=0;i<n;i++){
-        const el = document.createElement('div'); el.className = 'roach';
-        const g = document.createElement('div'); g.className = 'glyph'; g.textContent = '🪳'; el.appendChild(g);
+        const el = document.createElement('div'); el.className = 'sprite';
+        el.innerHTML = CHARS[charKey].svg;
+        el.style.transition = 'opacity .15s ease';
+        el.style.zIndex = roamZ();
         room.appendChild(el);
         const ang = Math.random()*Math.PI*2;
         const off = 10 + i*8;
-        const x = cx + Math.cos(ang)*off; const y = cy + Math.sin(ang)*off;
-        const vx = Math.cos(ang) * speedPx; const vy = Math.sin(ang) * speedPx;
-        roaches.push({el, x, y, vx, vy, speed: speedPx, boostUntil: 0});
-        setRoachPos(roaches[roaches.length-1]);
+        const r = {
+          el, x: cx + Math.cos(ang)*off, y: cy + Math.sin(ang)*off,
+          vx: Math.cos(ang)*speedPx, vy: Math.sin(ang)*speedPx,
+          speed: speedPx, boostUntil: 0, baseOpacity: 1
+        };
+        roaches.push(r); setPos(r);
       }
     }
-    function setRoachPos(r){ r.el.style.transform = `translate(${r.x}px, ${r.y}px) rotate(${Math.atan2(r.vy, r.vx)}rad)`; }
+    function orient(r){
+      if(CHARS[charKey].rotate) return `rotate(${Math.atan2(r.vy, r.vx)}rad)`;
+      return `rotate(${r.vx >= 0 ? 8 : -8}deg)`;   // おばけは回転させず、進む向きに少し傾ける
+    }
+    function setPos(r){
+      r.el.style.transform = `translate(${r.x - SPR/2}px, ${r.y - SPR/2}px) ${orient(r)}`;
+    }
+    function setAllOpacity(v){ roaches.forEach(r=> r.el.style.opacity = String(v === 1 ? r.baseOpacity : v)); }
 
-    // ====== L5〜L10 用の演出 ======
+    // ====== L5〜L10 の演出 ======
     function buildEffects(lv){
-      const e = { spurtProb: 0, spurtFactor: 1.4, endBlink: false, blinkAt: null, decoyAt: null, occluders: 0 };
-      if(lv >= 5) { e.spurtProb = 0.12; }
-      if(lv === 5){ e.blinkAt = rand(400, 1200); }
-      if(lv === 7){ e.endBlink = true; }
-      if(lv === 8){ e.occluders = 1; }
-      if(lv === 9){ e.decoyAt = rand(600, 1100); }
-      if(lv === 10){ e.occluders = 2; e.spurtProb = 0.2; }
+      const e = { spurtProb:0, spurtFactor:1.4, vanishAt:null, endFade:false, decoyAt:null };
+      if(lv >= 5) e.spurtProb = 0.12;
+      if(lv === 5) e.vanishAt = rand(400, 1200);   // 旧：画面全体の黒フラッシュ → キャラだけ一瞬消える
+      if(lv === 7) e.endFade = true;               // 旧：setIntervalの点滅 → 2回だけ薄くなる
+      if(lv === 9) e.decoyAt = rand(600, 1100);
+      if(lv === 10) e.spurtProb = 0.2;
       return e;
     }
     function applyLevelSetup(lv){
       if(lv === 6 || lv === 8){
-        const R = room.getBoundingClientRect();
-        const cx = R.width*0.5, cy = R.height*0.5;
-        roaches.forEach((r)=>{
+        const cx = roomW*0.5, cy = roomH*0.5;
+        roaches.forEach(r=>{
           const ang = Math.atan2(cy - r.y, cx - r.x);
-          r.vx = Math.cos(ang) * r.speed; r.vy = Math.sin(ang) * r.speed;
+          r.vx = Math.cos(ang)*r.speed; r.vy = Math.sin(ang)*r.speed;
         });
       }
       if(lv === 6){
-        const idx = Math.floor(Math.random()*roaches.length);
-        roaches[idx].el.style.opacity = 0.65;
+        const r = roaches[Math.floor(Math.random()*roaches.length)];
+        r.baseOpacity = 0.65; r.el.style.opacity = '0.65';
       }
-      if(lv === 8 || lv === 10){ setupOccluders(lv === 10 ? 2 : 1); }
+      if(lv === 8 || lv === 10) setupOccluders(lv === 10 ? 2 : 1);
     }
     function setupOccluders(count){
       for(let i=0;i<count;i++){
         const o = document.createElement('div'); o.className = 'occluder';
-        const top = rand(5, 55); o.style.top = top+'%'; o.style.height = rand(24, 40)+'%';
+        o.style.top = rand(5, 55)+'%'; o.style.height = rand(24, 40)+'%';
         room.appendChild(o); occluders.push(o);
-        effectTimeouts.push(setTimeout(()=>{
+        later(()=>{
           o.style.transition = `left ${rand(2.6, 3.4)}s linear`;
           o.style.left = '120%';
-        }, 20));
+        }, 20);
       }
     }
-    function flashBlink(ms=180){ blink.style.opacity = 1; effectTimeouts.push(setTimeout(()=> blink.style.opacity = 0, ms)); }
 
-    function roamFor(durationMs, effects={}){
+    function roamFor(durationMs, effects){
       return new Promise(resolve=>{
-        const R = room.getBoundingClientRect();
-        const rw = R.width, rh = R.height;
-        const size = 36;
-        let t0 = performance.now();
+        const t0 = performance.now();
         let last = t0;
         let decoyDone = false;
 
-        if(effects.blinkAt!=null){ effectTimeouts.push(setTimeout(()=> flashBlink(200), effects.blinkAt)); }
-        if(effects.endBlink){
-          effectTimeouts.push(setTimeout(()=>{
-            const t1 = setInterval(()=>{ roaches.forEach(r=> r.el.style.opacity = (r.el.style.opacity==='0'?'1':'0')) }, 250);
-            effectTimeouts.push(setTimeout(()=>{ clearInterval(t1); roaches.forEach(r=> r.el.style.opacity = '1'); }, 520));
-          }, Math.max(0, durationMs - 520)));
+        if(effects.vanishAt != null){
+          later(()=> setAllOpacity(0), effects.vanishAt);
+          later(()=> setAllOpacity(1), effects.vanishAt + 300);
+        }
+        if(effects.endFade){
+          const s = Math.max(0, durationMs - 640);
+          later(()=> setAllOpacity(0.15), s);
+          later(()=> setAllOpacity(1), s + 160);
+          later(()=> setAllOpacity(0.15), s + 320);
+          later(()=> setAllOpacity(1), s + 480);
         }
 
         cancelAnimationFrame(rafId);
         function step(now){
-          rafId = requestAnimationFrame(step);
-          const dt = Math.min(0.032, (now - last)/1000); last = now;
+          if(state !== 'moving') return;
+          const dt = Math.min(0.032, Math.max(0, (now - last)/1000)); last = now;
+          const turnP = 1 - Math.exp(-TURN_RATE*dt);   // フレームレートに依存しない方向転換
+          const m = SPR/2 + 4;
 
           roaches.forEach(r=>{
-            if(effects.spurtProb>0 && Math.random() < effects.spurtProb*dt){ r.boostUntil = now + 220; r.el.style.transform += ' scale(1.02)'; }
-            const spd = (r.boostUntil && now < r.boostUntil) ? r.speed*effects.spurtFactor : r.speed;
-            if(r.boostUntil && now >= r.boostUntil){ r.boostUntil = 0; }
-            if(Math.random() < 0.08){
-              const jitter = (Math.random()-0.5) * (Math.PI/3);
-              const ang = Math.atan2(r.vy, r.vx) + jitter;
-              r.vx = Math.cos(ang) * spd; r.vy = Math.sin(ang) * spd;
-            }else{
-              const ang = Math.atan2(r.vy, r.vx);
-              r.vx = Math.cos(ang) * spd; r.vy = Math.sin(ang) * spd;
-            }
+            if(effects.spurtProb > 0 && !r.boostUntil && Math.random() < effects.spurtProb*dt){ r.boostUntil = now + 220; }
+            const boosting = r.boostUntil && now < r.boostUntil;
+            if(!boosting) r.boostUntil = 0;
+            const spd = boosting ? r.speed*effects.spurtFactor : r.speed;
+            let ang = Math.atan2(r.vy, r.vx);
+            if(Math.random() < turnP) ang += (Math.random()-0.5)*(Math.PI/3);
+            r.vx = Math.cos(ang)*spd; r.vy = Math.sin(ang)*spd;
             r.x += r.vx*dt; r.y += r.vy*dt;
-            if(r.x < 6){ r.x = 6; r.vx = Math.abs(r.vx); }
-            if(r.y < 6){ r.y = 6; r.vy = Math.abs(r.vy); }
-            if(r.x > rw - size - 6){ r.x = rw - size - 6; r.vx = -Math.abs(r.vx); }
-            if(r.y > rh - size - 6){ r.y = rh - size - 6; r.vy = -Math.abs(r.vy); }
-            setRoachPos(r);
+            if(r.x < m){ r.x = m; r.vx = Math.abs(r.vx); }
+            if(r.y < m){ r.y = m; r.vy = Math.abs(r.vy); }
+            if(r.x > roomW - m){ r.x = roomW - m; r.vx = -Math.abs(r.vx); }
+            if(r.y > roomH - m){ r.y = roomH - m; r.vy = -Math.abs(r.vy); }
+            setPos(r);
           });
 
-          if(level===9 && !decoyDone && effects.decoyAt!=null && now - t0 > effects.decoyAt){
+          if(effects.decoyAt != null && !decoyDone && now - t0 > effects.decoyAt){
             decoyDone = true; spawnDecoy(roaches[0]);
           }
-          if(now - t0 >= durationMs){ cancelAnimationFrame(rafId); resolve(); }
+          if(now - t0 >= durationMs){ resolve(); return; }
+          rafId = requestAnimationFrame(step);
         }
-        step(t0);
+        rafId = requestAnimationFrame(step);
       });
     }
 
     function spawnDecoy(r){
       if(!r) return;
       const clone = r.el.cloneNode(true);
-      clone.style.opacity = '0.6'; clone.style.zIndex = '9';
+      clone.style.transition = 'none'; clone.style.opacity = '0.6'; clone.style.zIndex = '9';
       room.appendChild(clone);
       const dx = rand(-12,12), dy = rand(-12,12);
-      clone.style.transform = `translate(${r.x+dx}px, ${r.y+dy}px) rotate(${Math.atan2(r.vy, r.vx)}rad)`;
-      effectTimeouts.push(setTimeout(()=> clone.remove(), 110));
+      clone.style.transform = `translate(${r.x + dx - SPR/2}px, ${r.y + dy - SPR/2}px) ${orient(r)}`;
+      later(()=> clone.remove(), 110);
     }
 
-    function centerOf(el){
-      const r = el.getBoundingClientRect();
-      const R = room.getBoundingClientRect();
-      return { x: r.left - R.left + r.width/2, y: r.top - R.top + r.height/2 };
+    // 家具の中心（style の % から計算。アニメーション中でもずれない）
+    function furnCenter(f){
+      return { x: parseFloat(f.style.left)/100*roomW, y: parseFloat(f.style.top)/100*roomH };
+    }
+
+    function markHidden(r, f){
+      if(!furnitureMap.has(f)) furnitureMap.set(f, []);
+      furnitureMap.get(f).push(r);
+      r.el.style.opacity = '0';
     }
 
     function hideUnderMultiple(){
       state = 'hiding';
       furnitureMap.clear();
-      roaches.forEach((r)=>{ const f = pickTargetFurniture(); pushRoachToFurniture(r, f, {feint:(level>=7)}); });
-      effectTimeouts.push(setTimeout(()=>{ showAskUI(); }, level>=7 ? 740 : 480));
+      roaches.forEach(r=>{
+        r.el.style.zIndex = '10';   // ここからは家具の下にもぐる
+        pushRoachToFurniture(r, pickTargetFurniture(), level >= 7);
+      });
+      later(showAskUI, level >= 7 ? 740 : 480);
     }
     function hideTwoPhase(){
       state = 'hiding';
       furnitureMap.clear();
-      roaches.forEach((r)=>{
+      roaches.forEach(r=>{
+        r.el.style.zIndex = '10';
         const A = pickTargetFurniture();
         const B = pickTargetFurniture(A);
-        moveRoachTo(r, A, 360, 0, true, ()=>{
-          moveRoachTo(r, B, 380, 0, true, ()=>{
-            if(!furnitureMap.has(B)) furnitureMap.set(B, []);
-            furnitureMap.get(B).push(r);
-            r.el.style.opacity = '0'; r.el.style.zIndex = '0';
-          });
+        moveRoachTo(r, A, 360, ()=>{
+          moveRoachTo(r, B, 380, ()=> markHidden(r, B));
         });
       });
-      effectTimeouts.push(setTimeout(()=> showAskUI(), 820));
+      later(showAskUI, 820);
     }
 
     function pickTargetFurniture(exclude){
-      const pool = activeFurns.filter(f=> f!==exclude);
+      const pool = activeFurns.filter(f=> f !== exclude);
       return pool[Math.floor(Math.random()*pool.length)];
     }
 
-    function pushRoachToFurniture(r, f, {feint=false}={}){
-      const c = centerOf(f);
+    function pushRoachToFurniture(r, f, feint){
       if(feint){
-        const ang1 = Math.atan2(c.y - r.y, c.x - r.x);
-        const preDist = Math.max(28, f.getBoundingClientRect().height*0.22);
-        const px = c.x - Math.cos(ang1)*preDist;
-        const py = c.y - Math.sin(ang1)*preDist;
-        r.el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.2,1)';
-        r.x = px; r.y = py; r.vx = Math.cos(ang1); r.vy = Math.sin(ang1);
-        setRoachPos(r);
-        effectTimeouts.push(setTimeout(()=>{
-          moveRoachTo(r, f, 260, 0, false, ()=>{
-            if(!furnitureMap.has(f)) furnitureMap.set(f, []);
-            furnitureMap.get(f).push(r);
-            r.el.style.opacity = '0'; r.el.style.zIndex = '0';
-          });
-        }, 260));
+        const c = furnCenter(f);
+        const ang = Math.atan2(c.y - r.y, c.x - r.x);
+        const preDist = Math.max(28, f.offsetHeight*0.6);
+        r.el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.2,1), opacity .15s ease';
+        r.x = c.x - Math.cos(ang)*preDist; r.y = c.y - Math.sin(ang)*preDist;
+        r.vx = Math.cos(ang); r.vy = Math.sin(ang);
+        setPos(r);
+        later(()=> moveRoachTo(r, f, 260, ()=> markHidden(r, f)), 260);
       }else{
-        moveRoachTo(r, f, 420, 0, false, ()=>{
-          if(!furnitureMap.has(f)) furnitureMap.set(f, []);
-          furnitureMap.get(f).push(r);
-          r.el.style.opacity = '0'; r.el.style.zIndex = '0';
-        });
+        moveRoachTo(r, f, 420, ()=> markHidden(r, f));
       }
     }
 
-    function moveRoachTo(r, fOrPoint, ms=420, delay=0, snap=false, cb){
-      const c = fOrPoint instanceof Element ? centerOf(fOrPoint) : fOrPoint;
-      effectTimeouts.push(setTimeout(()=>{
-        r.el.style.transition = `transform ${ms}ms cubic-bezier(.2,.9,.2,1), opacity 120ms ease`;
-        const ang = Math.atan2(c.y - r.y, c.x - r.x);
-        r.x = c.x; r.y = c.y; r.vx = Math.cos(ang); r.vy = Math.sin(ang);
-        setRoachPos(r);
-        effectTimeouts.push(setTimeout(()=>{ if(cb) cb(); }, ms+10));
-      }, delay));
+    function moveRoachTo(r, f, ms, cb){
+      const c = furnCenter(f);
+      r.el.style.transition = `transform ${ms}ms cubic-bezier(.2,.9,.2,1), opacity .15s ease`;
+      const ang = Math.atan2(c.y - r.y, c.x - r.x);
+      r.x = c.x; r.y = c.y; r.vx = Math.cos(ang); r.vy = Math.sin(ang);
+      setPos(r);
+      later(()=>{ if(cb) cb(); }, ms + 10);
     }
 
     function showAskUI(){
       state = 'guessing';
-      targetsToFind = new Set(Array.from(furnitureMap.keys()));
+      targetsToFind = new Set(furnitureMap.keys());
       foundTargets = new Set();
       const total = targetsToFind.size;
-      const text = total>1 ? `どこに かくれた？ ${total}かしょ すべてタップ！` : 'どこに かくれた？ 家具をタップ！';
-      showMessage(text, false);
-      activeFurns.forEach(f=>{ f.classList.add('ask'); f.style.pointerEvents='auto'; });
+      showMessage(total > 1
+        ? `${charName()}は どこ？ ${total}かしょ ぜんぶ タップ！`
+        : `${charName()}は どこに かくれた？ 家具をタップ！`, null);
+      activeFurns.forEach(f=>{ f.classList.add('ask'); f.style.pointerEvents = 'auto'; });
     }
 
+    // まちがえたとき：責めずに「ここにいたよ」とゆっくり見せる
     function failRound(f){
       if(state !== 'guessing') return;
       state = 'fail';
-      activeFurns.forEach(x=>{ x.classList.remove('ask'); x.style.pointerEvents='none'; });
-      if(f){ f.classList.add('wrong'); setTimeout(()=>f.classList.remove('wrong'),260); }
-      furnitureMap.forEach((_, furn)=>{ popOutFromFurniture(furn); });
-      beep(220,160,'sawtooth',0.06); setTimeout(()=>beep(180,200,'sawtooth',0.05),120); vibrate(80);
-      showMessage(`ざんねん！ まちがい。レベル${level}をやりなおし`, false);
-      againBtn.textContent = `レベル${level} をやりなおし`;
-      againBtn.style.display = 'inline-flex';
-      startBtn.disabled = false; startBtn.textContent = 'スタート';
+      activeFurns.forEach(x=>{ x.classList.remove('ask'); x.style.pointerEvents = 'none'; });
+      if(f){ f.classList.add('wrong'); setTimeout(()=> f.classList.remove('wrong'), 260); }
+      furnitureMap.forEach((_, furn)=>{ if(!foundTargets.has(furn)) popOutFromFurniture(furn, true); });
+      beep(523,140,'triangle',0.05); setTimeout(()=> beep(440,200,'triangle',0.045),150);
+      vibrate(40);
+      showMessage(`ここに いたよ！ レベル${level}を もういちど`, null);
+      againBtn.textContent = `レベル${level} をもういちど`;
+      endRoundUI();
     }
 
     function celebrateAllClear(){
-      if(celebrateEl) celebrateEl.remove();
+      clearCelebrate();
       const overlay = document.createElement('div'); overlay.className = 'celebrate'; celebrateEl = overlay;
       const m = document.createElement('div'); m.className = 'cele-msg'; m.textContent = '🎉 おめでとう！ ぜんぶクリア！';
       overlay.appendChild(m);
       const colors = ['#f43f5e','#f97316','#f59e0b','#22c55e','#3b82f6','#a855f7','#ec4899'];
-      for(let i=0;i<120;i++){
+      for(let i=0;i<80;i++){
         const c = document.createElement('i'); c.className = 'confetti';
         c.style.left = (Math.random()*100)+'%';
         c.style.animationDuration = (2.2+Math.random()*1.6)+'s';
         c.style.animationDelay = (Math.random()*0.8)+'s';
         c.style.background = colors[i % colors.length];
-        c.style.transform = `translateY(-20px) rotate(${Math.random()*180}deg)`;
         overlay.appendChild(c);
       }
       room.appendChild(overlay);
       beep(880,120,'square',0.07); setTimeout(()=>beep(1175,140,'square',0.07),130); setTimeout(()=>beep(1567,200,'square',0.07),290);
-      if(navigator.vibrate) vibrate([80,60,80,60,120]);
+      vibrate([80,60,80,60,120]);
     }
 
-    function popOutFromFurniture(f){
+    function popOutFromFurniture(f, slow){
       const arr = furnitureMap.get(f) || [];
-      const c = centerOf(f);
+      const c = furnCenter(f);
+      const dist = f.offsetHeight*0.5 + SPR*0.6;
       arr.forEach((r,idx)=>{
-        r.el.style.transition = 'transform 260ms cubic-bezier(.2,1,.2,1), opacity 160ms ease';
-        r.el.style.opacity = '1'; r.el.style.zIndex = '10';
-        const base = -Math.PI/2;
-        const spread = (idx - (arr.length-1)/2) * (Math.PI/10);
-        const ang = base + spread;
-        const dist = Math.max(40, f.getBoundingClientRect().height*0.3);
+        r.el.style.transition = slow
+          ? 'transform 650ms cubic-bezier(.2,1,.2,1), opacity 450ms ease'
+          : 'transform 280ms cubic-bezier(.2,1,.2,1), opacity 160ms ease';
+        r.el.style.opacity = '1'; r.el.style.zIndex = '13';
+        const ang = -Math.PI/2 + (idx - (arr.length-1)/2)*(Math.PI/6);
         r.x = c.x + Math.cos(ang)*dist;
         r.y = c.y + Math.sin(ang)*dist;
         r.vx = Math.cos(ang); r.vy = Math.sin(ang);
-        setRoachPos(r);
+        setPos(r);
       });
     }
 
-    // ====== レイアウト（はみ出し防止の核心） ======
+    // ====== レイアウト（はみ出し防止） ======
     function layoutRoom(){
-      // 画面高（iOSはvisualViewport優先）
       const vpH = (window.visualViewport && window.visualViewport.height) ? window.visualViewport.height : window.innerHeight;
-      const bodyStyle = getComputedStyle(document.body);
-      const padY = parseFloat(bodyStyle.paddingTop) + parseFloat(bodyStyle.paddingBottom);
-
-      // それ以外のUIの高さ
-      const headerH = header.offsetHeight;
-      const hudH = hud.offsetHeight;
-      const bottomH = centerEl.offsetHeight;
-
-      // 利用可能な高さ（少し余白を足す）
-      const availH = Math.max(240, vpH - padY - headerH - hudH - bottomH - 16);
+      const bs = getComputedStyle(document.body);
+      const padY = parseFloat(bs.paddingTop) + parseFloat(bs.paddingBottom);
+      const cs = getComputedStyle(card);
+      const cardPadY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const gaps = 3 * (parseFloat(cs.rowGap) || 10);
+      const availH = Math.max(220, vpH - padY - cardPadY - gaps - header.offsetHeight - hud.offsetHeight - centerEl.offsetHeight - 8);
       const availW = roomWrap.clientWidth;
-
       const size = Math.floor(Math.max(220, Math.min(availW, availH)));
+      if(size === roomW && room.style.width) return;
+
+      const oldW = roomW, oldH = roomH;
+      roomW = roomH = size;
       room.style.width = size + 'px';
       room.style.height = size + 'px';
+      SPR = Math.round(clamp(size*0.075, 28, 64));
+      room.style.setProperty('--spr', SPR + 'px');
 
-      // リサイズで外に出た個体をクランプ
-      clampRoachesToRoom();
+      // 部屋サイズが変わったら位置を比例移動
+      if(oldW > 0){
+        const k = size / oldW;
+        roaches.forEach(r=>{
+          r.x *= k; r.y *= (size / oldH);
+          const m = SPR/2 + 4;
+          if(state === 'moving'){ r.x = clamp(r.x, m, roomW - m); r.y = clamp(r.y, m, roomH - m); }
+          r.speed *= k;
+          const prev = r.el.style.transition; r.el.style.transition = 'none';
+          setPos(r);
+          void r.el.offsetWidth; r.el.style.transition = prev;
+        });
+      }
     }
 
-    function clampRoachesToRoom(){
-      const R = room.getBoundingClientRect();
-      const rw = R.width, rh = R.height;
-      const size = 36;
-      roaches.forEach(r=>{
-        r.x = Math.min(Math.max(6, r.x), rw - size - 6);
-        r.y = Math.min(Math.max(6, r.y), rh - size - 6);
-        setRoachPos(r);
-      });
-    }
-
-    // 反映タイミング
     window.addEventListener('resize', ()=> requestAnimationFrame(layoutRoom), {passive:true});
     window.addEventListener('orientationchange', ()=> setTimeout(layoutRoom, 100), {passive:true});
-    // カード自体のサイズ変化も監視
-    new ResizeObserver(()=> requestAnimationFrame(layoutRoom)).observe(card);
+    if(window.visualViewport) window.visualViewport.addEventListener('resize', ()=> requestAnimationFrame(layoutRoom), {passive:true});
+    if('ResizeObserver' in window) new ResizeObserver(()=> requestAnimationFrame(layoutRoom)).observe(roomWrap);
 
-    // 初期化
-    function showAskUI(){ /* 既存のまま。上で宣言が必要なので再定義 */ 
-      state = 'guessing';
-      targetsToFind = new Set(Array.from(furnitureMap.keys()));
-      foundTargets = new Set();
-      const total = targetsToFind.size;
-      const text = total>1 ? `どこに かくれた？ ${total}かしょ すべてタップ！` : 'どこに かくれた？ 家具をタップ！';
-      showMessage(text, false);
-      activeFurns.forEach(f=>{ f.classList.add('ask'); f.style.pointerEvents='auto'; });
-    }
-
-    // 初期メッセージ & 初回レイアウト
-    showMessage('スタートをおしてね', false);
+    // ====== 初期化 ======
+    buildCharChips();
+    setupFurniture(4);
+    showMessage(`${charName()}で あそぼう！ スタートをおしてね`, null);
     layoutRoom();
   </script>
 </body>
